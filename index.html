@@ -64,6 +64,8 @@ main{max-width:560px;margin:0 auto;padding:14px 12px 28px}
 .board{background:var(--case);padding:10px;border-radius:18px;box-shadow:0 10px 30px #0004}
 svg{display:block;width:100%;height:auto;touch-action:manipulation;border-radius:8px}
 .bar{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.kinds{background:var(--case)}
+.kinds[hidden]{display:none}
 .msg{flex:1 1 200px;font-size:15px;min-height:44px;display:flex;align-items:center}
 .btn{background:var(--card);color:var(--ink);border:1px solid #0002}
 .btn.main{background:var(--case);color:#f6ead6}
@@ -78,6 +80,7 @@ svg{display:block;width:100%;height:auto;touch-action:manipulation;border-radius
 <div class="board"><svg id="svg" viewBox="-6 -6 712 712" aria-label="7×7 게임판"></svg></div>
 <div class="bar">
  <div class="msg" id="msg">불러오는 중…</div>
+ <div class="seg kinds" id="kinds" hidden><button data-k="s">사각</button><button data-k="c">원형</button></div>
  <button class="btn" id="cancel" hidden>이동 취소</button>
  <button class="btn" id="undo">무르기</button>
  <button class="btn main" id="new">새 게임</button>
@@ -102,7 +105,7 @@ details li{margin-bottom:6px}
 <details>
 <summary>규칙 보기</summary>
 <ol>
-<li>7×7 판, 각자 말 4개(사각 2, 원형 2). 시작 위치는 고정이고 빨강이 먼저 둔다.</li>
+<li>7×7 판, 각자 말 4개(사각 2, 원형 2). 말 2개씩(사각 1, 원형 1)은 처음부터 판에 있고, 나머지 2개씩을 빨강→파랑→파랑→빨강 순서로 빈 칸에 하나씩 놓는다. 그다음 빨강부터 둔다.</li>
 <li><b>사각 말</b>: 상하좌우 한 방향으로 1칸 또는 2칸 직진.</li>
 <li><b>원형 말</b>: 1칸 간 뒤 90° 꺾어 1칸 (L자, 대각선 칸에 도착).</li>
 <li>벽이나 다른 말은 넘을 수 없다. 갈 곳이 없으면 제자리에 있는다.</li>
@@ -131,14 +134,14 @@ function init(){
 }
 function fresh(){
   const p=(pl,k,r,c)=>({p:pl,k,r,c});
-  st={pcs:[p(1,'s',1,1),p(1,'s',5,5),p(1,'c',1,5),p(1,'c',5,1),p(2,'s',2,3),p(2,'s',4,3),p(2,'c',3,2),p(2,'c',3,4)],
-    H:Array.from({length:N-1},()=>Array(N).fill(0)),V:Array.from({length:N},()=>Array(N-1).fill(0)),turn:1,passes:0,last:null};
+  st={pcs:[p(1,'s',1,1),p(1,'c',5,5),p(2,'s',1,5),p(2,'c',5,1)],
+    H:Array.from({length:N-1},()=>Array(N).fill(0)),V:Array.from({length:N},()=>Array(N-1).fill(0)),turn:1,passes:0,last:null,pl:0};
   hist=[];phase='pick';sel=-1;pend=null;ended=false;$('over').hidden=true;
   $('nr').textContent=name(1);$('nb').textContent=name(2);
 }
 const name=p=>cfg.mode==='net'?(me?(p===me?'나 · ':'상대 · '):'')+(p===1?'빨강':'파랑'):cfg.mode==='ai'?(p===cfg.side?'나 · ':'컴퓨터 · ')+(p===1?'빨강':'파랑'):(p===1?'빨강':'파랑');
 const isAI=p=>cfg.mode==='ai'&&p!==cfg.side;
-const clone=s=>({pcs:s.pcs.map(o=>({...o})),H:s.H.map(a=>a.slice()),V:s.V.map(a=>a.slice()),turn:s.turn,passes:s.passes,last:s.last});
+const clone=s=>({pcs:s.pcs.map(o=>({...o})),H:s.H.map(a=>a.slice()),V:s.V.map(a=>a.slice()),turn:s.turn,passes:s.passes,last:s.last,pl:s.pl==null?4:s.pl});
 
 function wall(s,r,c,d){
   if(d===0)return r===0?-1:s.H[r-1][c];
@@ -200,6 +203,30 @@ function winner(t){
   return 0;
 }
 
+/* ---------- placement ---------- */
+const ORDER=[1,2,2,1];
+let pk='s';
+function kindsLeft(s,p){const h=s.pcs.filter(o=>o.p===p),k=[];
+  if(h.filter(o=>o.k==='s').length<2)k.push('s');if(h.filter(o=>o.k==='c').length<2)k.push('c');return k}
+function place(s,r,c,k){const n=clone(s);n.pcs.push({p:ORDER[s.pl],k,r,c});n.pl++;n.turn=n.pl<4?ORDER[n.pl]:1;n.last=null;return n}
+function aiPlace(s){
+  const p=ORDER[s.pl];let best=null,bv=-Infinity;
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){if(occ(s,r,c,-1)>=0)continue;
+    for(const k of kindsLeft(s,p)){const v=heur(place(s,r,c,k),p)+Math.random()*(cfg.lvl===1?6:0.3);if(v>bv){bv=v;best=[r,c,k]}}}
+  return best;
+}
+function placeFlow(){
+  const p=st.turn,left=kindsLeft(st,p);if(!left.includes(pk))pk=left[0];
+  const who=cfg.mode==='pvp'?(p===1?'빨강':'파랑'):'내';
+  if(cfg.mode==='net'){
+    if(!room){say('위에서 방을 만들거나 코드로 참가하세요.');draw();return}
+    if(p!==me){say('상대가 말을 놓는 중… (배치 '+(st.pl+1)+'/4)');phase='pick';draw();return}
+  }
+  if(isAI(p)){busy=true;phase='pick';say('컴퓨터가 말을 놓는 중…');draw();
+    setTimeout(()=>{const [r,c,k]=aiPlace(st);hist.push(clone(st));st=place(st,r,c,k);busy=false;draw();flow()},300);return}
+  phase='place';say(who+' 말 배치 ('+(st.pl+1)+'/4): '+(left.length>1?'종류를 고르고 ':'')+'빈 칸을 누르세요.');draw();
+}
+
 /* ---------- AI ---------- */
 function heur(s,p){
   const t=tally(s);
@@ -236,6 +263,7 @@ function aiMove(s,p){
 
 /* ---------- flow ---------- */
 function flow(){
+  if(st.pl<4){placeFlow();return}
   const t=tally(st);
   if(t.sep){finish(t);return}
   if(st.passes>=2){finish(t,true);return}
@@ -283,6 +311,13 @@ svg.addEventListener('click',e=>{
     draw();flow();return;
   }
   if(r<0||c<0||r>=N||c>=N)return;
+  if(phase==='place'){
+    if(occ(st,r,c,-1)>=0){say('빈 칸을 골라 주세요.');return}
+    const left=kindsLeft(st,st.turn),k=left.includes(pk)?pk:left[0];
+    hist.push(clone(st));st=place(st,r,c,k);phase='pick';
+    if(cfg.mode==='net'){seq++;push()}
+    draw();flow();return;
+  }
   const k=occ(st,r,c,-1);
   if(k>=0&&st.pcs[k].p===st.turn){
     const ds=dests(st,k);if(!ds.length){say('이 말은 움직일 수 없어요.');return}
@@ -299,6 +334,7 @@ $('undo').onclick=()=>{
   if(isAI(st.turn)&&!hist.length){init();return}
   ended=false;$('over').hidden=true;phase='pick';sel=-1;pend=null;$('cancel').hidden=true;draw();flow();
 };
+$('kinds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;pk=b.dataset.k;draw()});
 $('new').onclick=()=>{if(!busy)init()};
 $('again').onclick=()=>init();
 $('look').onclick=()=>{$('over').hidden=true};
@@ -326,7 +362,7 @@ function push(){if(conn&&conn.open){try{conn.send({s:JSON.stringify(st),seq})}ca
 function hear(d){
   if(!d||typeof d.seq!=='number'||typeof d.s!=='string'||d.seq<=seq)return;
   let n;try{n=JSON.parse(d.s)}catch(e){return}
-  if(!n||!Array.isArray(n.pcs)||n.pcs.length!==8||!Array.isArray(n.H)||!Array.isArray(n.V))return;
+  if(!n||!Array.isArray(n.pcs)||n.pcs.length<4||n.pcs.length>8||!Array.isArray(n.H)||!Array.isArray(n.V))return;
   seq=d.seq;st=n;hist=[];ended=false;$('over').hidden=true;phase='pick';sel=-1;pend=null;$('cancel').hidden=true;
   $('nr').textContent=name(1);$('nb').textContent=name(2);draw();flow();
 }
@@ -364,6 +400,7 @@ function draw(){
   const t=tally(st);let h='';
   $('sr').textContent=t.sc[1];$('sb').textContent=t.sc[2];
   $('pr').classList.toggle('now',!ended&&st.turn===1);$('pb').classList.toggle('now',!ended&&st.turn===2);
+  {const on=phase==='place'&&st.pl<4&&kindsLeft(st,st.turn).length===2;$('kinds').hidden=!on;[...$('kinds').children].forEach(b=>b.classList.toggle('on',b.dataset.k===pk))}
   $('undo').disabled=!hist.length||busy||cfg.mode==='net';
   h+=`<rect x="-6" y="-6" width="712" height="712" rx="10" fill="#e2b46a"/>`;
   for(let k=0;k<N*N;k++){const g=t.regs[t.lab[k]];const r=k/N|0,c=k%N;
@@ -371,6 +408,7 @@ function draw(){
     if(own)h+=`<rect x="${c*S}" y="${r*S}" width="${S}" height="${S}" fill="${COL[own]}" opacity=".16"/>`;}
   for(let i=0;i<=N;i++)h+=`<line x1="${i*S}" y1="0" x2="${i*S}" y2="700" stroke="#7a5424" stroke-width="2"/><line x1="0" y1="${i*S}" x2="700" y2="${i*S}" stroke="#7a5424" stroke-width="2"/>`;
   if(st.last){h+=`<rect x="${st.last.c*S+4}" y="${st.last.r*S+4}" width="92" height="92" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="8 6" opacity=".8"/>`}
+  if(phase==='place')for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(occ(st,r,c,-1)<0)h+=`<circle cx="${c*S+50}" cy="${r*S+50}" r="9" fill="#3a2012" opacity=".25"/>`;
   if(phase==='move'&&sel>=0)for(const [r,c] of dests(st,sel))h+=`<circle cx="${c*S+50}" cy="${r*S+50}" r="16" fill="#3a2012" opacity=".35"/>`;
   const wl=(x,y,w,hh,p,op=1)=>`<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="5" fill="${COL[p]||'#3a2012'}" stroke="#2a160c" stroke-width="2" opacity="${op}"/>`;
   for(let r=0;r<N-1;r++)for(let c=0;c<N;c++)if(st.H[r][c])h+=wl(c*S-4,(r+1)*S-7,S+8,14,st.H[r][c]);
