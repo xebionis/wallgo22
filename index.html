@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>벽바둑 Ⅱ</title>
+<meta name="claude:search" content="7×7 판에서 사각 말과 원형 말을 움직이고 벽을 세워 자기 영역을 넓히는 2인용 추상 전략 보드게임. 컴퓨터와 두거나 한 화면에서 둘이 번갈아 둘 수 있다. 나무 바둑판 느낌의 판 위에 빨강·파랑 말과 벽이 그려진다. 쿼리도와 바둑을 섞은 영역 게임, 벽바둑 2.">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3ead9,#1b1410);--case:light-dark(#4a2a1a,#2a1a12);--ink:light-dark(#21160f,#f1e7d8);--mute:light-dark(#6d5a4a,#b8a690);--wood:#e2b46a;--line:#7a5424;--red:#d4342b;--blue:#2361d0;--card:light-dark(#fffaf1,#2a201a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer;min-height:44px;border-radius:10px;border:0;padding:0 14px}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--case);color:#f6ead6;padding:18px 16px 14px}
+.top .in{max-width:560px;margin:0 auto}
+h1{font:400 38px/1.05 "Black Han Sans",sans-serif;margin:0;letter-spacing:.5px}
+.sub{margin:6px 0 0;color:#d9c3a3;font-size:14px}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.seg{display:flex;background:#2b170d;border-radius:12px;padding:3px}
+.seg button{background:none;color:#d9c3a3;min-height:38px;padding:0 12px;font-size:14px}
+.seg button.on{background:#f6ead6;color:#3a2012;font-weight:700}
+</style>
+<header class="top"><div class="in">
+<h1>벽바둑 Ⅱ</h1>
+<p class="sub">말을 옮기고 벽 하나. 상대와 갈라지면 넓은 땅이 이긴다.</p>
+<div class="opts">
+ <div class="seg" id="mode"><button data-v="ai" class="on">컴퓨터와</button><button data-v="pvp">한 폰</button><button data-v="net">두 폰</button></div>
+ <div class="seg" id="lvl"><button data-v="1">쉬움</button><button data-v="2" class="on">어려움</button></div>
+ <div class="seg" id="side"><button data-v="1" class="on">내가 빨강(선)</button><button data-v="2">파랑(후)</button></div>
+</div>
+<div class="net" id="net" hidden>
+ <div class="row"><button class="nb" id="mk">방 만들기</button><span class="or">또는</span><input id="code" inputmode="numeric" maxlength="4" placeholder="방 코드 4자리" aria-label="방 코드"><button class="nb" id="join">참가</button></div>
+ <p class="ns" id="ns">방을 만들면 코드가 나와요. 친구는 같은 페이지에서 그 코드로 참가해요.</p>
+</div>
+</div></header>
+<style>
+.net{margin-top:12px;background:#2b170d;border-radius:12px;padding:10px}
+.net .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.nb{background:#f6ead6;color:#3a2012;font-weight:700}
+.or{color:#d9c3a3;font-size:13px}
+#code{width:130px;min-height:44px;border-radius:10px;border:0;padding:0 10px;font:700 18px "Noto Sans KR",sans-serif;letter-spacing:3px}
+.ns{margin:8px 0 0;color:#f6ead6;font-size:14px}
+.ns b{font-size:22px;letter-spacing:3px;color:#ffd27a}
+</style>
+
+<style>
+main{max-width:560px;margin:0 auto;padding:14px 12px 28px}
+.score{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin-bottom:10px}
+.pl{background:var(--card);border-radius:14px;padding:8px 12px;border:3px solid transparent}
+.pl b{display:block;font:400 30px/1 "Black Han Sans",sans-serif}
+.pl small{color:var(--mute);font-size:13px}
+.pl.r b{color:var(--red)}.pl.b b{color:var(--blue)}.pl.b{text-align:right}
+.pl.r.now{border-color:var(--red)}.pl.b.now{border-color:var(--blue)}
+.vs{font-size:13px;color:var(--mute)}
+.board{background:var(--case);padding:10px;border-radius:18px;box-shadow:0 10px 30px #0004}
+svg{display:block;width:100%;height:auto;touch-action:manipulation;border-radius:8px}
+.bar{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.msg{flex:1 1 200px;font-size:15px;min-height:44px;display:flex;align-items:center}
+.btn{background:var(--card);color:var(--ink);border:1px solid #0002}
+.btn.main{background:var(--case);color:#f6ead6}
+.btn:disabled{opacity:.4;cursor:default}
+</style>
+<main>
+<div class="score">
+ <div class="pl r" id="pr"><small id="nr">빨강</small><b id="sr">0</b><small>확정 영역 칸</small></div>
+ <div class="vs">vs</div>
+ <div class="pl b" id="pb"><small id="nb">파랑</small><b id="sb">0</b><small>확정 영역 칸</small></div>
+</div>
+<div class="board"><svg id="svg" viewBox="-6 -6 712 712" aria-label="7×7 게임판"></svg></div>
+<div class="bar">
+ <div class="msg" id="msg">불러오는 중…</div>
+ <button class="btn" id="cancel" hidden>이동 취소</button>
+ <button class="btn" id="undo">무르기</button>
+ <button class="btn main" id="new">새 게임</button>
+</div>
+
+<style>
+.over{position:fixed;inset:0;background:#0008;display:grid;place-items:center;padding:16px;z-index:9}
+.over[hidden]{display:none}
+.ov{background:var(--card);border-radius:18px;padding:22px;max-width:340px;width:100%;text-align:center}
+.ov h2{font:400 34px/1.1 "Black Han Sans",sans-serif;margin:0 0 8px}
+.ov p{margin:0 0 16px;color:var(--mute)}
+</style>
+<div class="over" id="over" hidden><div class="ov"><h2 id="oh"></h2><p id="op"></p><button class="btn main" id="again">다시 하기</button> <button class="btn" id="look">판 보기</button></div></div>
+
+<style>
+details{margin-top:18px;background:var(--card);border-radius:14px;padding:4px 16px}
+summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+details ol{padding-left:20px;margin:0 0 14px}
+details li{margin-bottom:6px}
+.note{font-size:13px;color:var(--mute);margin:0 0 12px}
+</style>
+<details>
+<summary>규칙 보기</summary>
+<ol>
+<li>7×7 판, 각자 말 4개(사각 2, 원형 2). 시작 위치는 고정이고 빨강이 먼저 둔다.</li>
+<li><b>사각 말</b>: 상하좌우 한 방향으로 1칸 또는 2칸 직진.</li>
+<li><b>원형 말</b>: 1칸 간 뒤 90° 꺾어 1칸 (L자, 대각선 칸에 도착).</li>
+<li>벽이나 다른 말은 넘을 수 없다. 갈 곳이 없으면 제자리에 있는다.</li>
+<li>옮긴 말이 선 칸의 네 변 중 하나에 <b>반드시 벽</b>을 세운다. 판 바깥 변과 이미 벽이 있는 변은 안 된다.</li>
+<li>모든 빨강 말과 파랑 말이 벽으로 완전히 갈라지면 끝. 자기 말만 있는 구역의 칸 수 합이 큰 쪽이 이긴다. 말이 없는 구역은 아무의 것도 아니다.</li>
+<li>동점이면 가장 큰 한 구역이 넓은 쪽이 이기고, 그래도 같으면 무승부.</li>
+<li>둘 다 둘 수 있는 수가 없으면 그 상태로 계산한다(섞인 구역은 무효).</li>
+</ol>
+<p class="note">2인전 기준 팬 제작판입니다. 3인전의 벽 부수기와 제한 시간은 넣지 않았습니다.</p>
+</details>
+</main>
+
+<script>
+{
+const N=7,S=100,DR=[-1,0,1,0],DC=[0,1,0,-1];
+const COL={1:'#d4342b',2:'#2361d0'};
+const $=id=>document.getElementById(id);
+const svg=$('svg');
+let cfg={mode:'ai',lvl:2,side:1};
+let st,hist,phase,sel,pend,busy=false,ended=false;
+let db=null,myId=null,me=0,room=null,seq=0,unsub=null;
+
+function init(){
+  if(cfg.mode==='net'&&room){fresh();seq++;push();draw();flow();return}
+  fresh();draw();flow();
+}
+function fresh(){
+  const p=(pl,k,r,c)=>({p:pl,k,r,c});
+  st={pcs:[p(1,'s',1,1),p(1,'s',5,5),p(1,'c',1,5),p(1,'c',5,1),p(2,'s',2,3),p(2,'s',4,3),p(2,'c',3,2),p(2,'c',3,4)],
+    H:Array.from({length:N-1},()=>Array(N).fill(0)),V:Array.from({length:N},()=>Array(N-1).fill(0)),turn:1,passes:0,last:null};
+  hist=[];phase='pick';sel=-1;pend=null;ended=false;$('over').hidden=true;
+  $('nr').textContent=name(1);$('nb').textContent=name(2);
+}
+const name=p=>cfg.mode==='net'?(me?(p===me?'나 · ':'상대 · '):'')+(p===1?'빨강':'파랑'):cfg.mode==='ai'?(p===cfg.side?'나 · ':'컴퓨터 · ')+(p===1?'빨강':'파랑'):(p===1?'빨강':'파랑');
+const isAI=p=>cfg.mode==='ai'&&p!==cfg.side;
+const clone=s=>({pcs:s.pcs.map(o=>({...o})),H:s.H.map(a=>a.slice()),V:s.V.map(a=>a.slice()),turn:s.turn,passes:s.passes,last:s.last});
+
+function wall(s,r,c,d){
+  if(d===0)return r===0?-1:s.H[r-1][c];
+  if(d===2)return r===N-1?-1:s.H[r][c];
+  if(d===3)return c===0?-1:s.V[r][c-1];
+  return c===N-1?-1:s.V[r][c];
+}
+function setWall(s,r,c,d,p){
+  if(d===0)s.H[r-1][c]=p;else if(d===2)s.H[r][c]=p;else if(d===3)s.V[r][c-1]=p;else s.V[r][c]=p;
+}
+function occ(s,r,c,skip){return s.pcs.findIndex((o,i)=>i!==skip&&o.r===r&&o.c===c)}
+function step(s,r,c,d,skip){
+  if(wall(s,r,c,d))return null;
+  const nr=r+DR[d],nc=c+DC[d];
+  return occ(s,nr,nc,skip)>=0?null:[nr,nc];
+}
+function dests(s,i){
+  const o=s.pcs[i],out=[],seen=new Set();
+  const add=(r,c)=>{const k=r*N+c;if(!seen.has(k)){seen.add(k);out.push([r,c])}};
+  for(let d=0;d<4;d++){
+    const a=step(s,o.r,o.c,d,i);if(!a)continue;
+    if(o.k==='s'){add(...a);const b=step(s,a[0],a[1],d,i);if(b)add(...b)}
+    else for(const e of [(d+1)%4,(d+3)%4]){const b=step(s,a[0],a[1],e,i);if(b)add(...b)}
+  }
+  if(!out.length)add(o.r,o.c);
+  return out.filter(([r,c])=>freeWalls(s,r,c).length);
+}
+const freeWalls=(s,r,c)=>[0,1,2,3].filter(d=>!wall(s,r,c,d));
+function moves(s,p){
+  const m=[];
+  s.pcs.forEach((o,i)=>{if(o.p!==p)return;for(const [r,c] of dests(s,i))for(const d of freeWalls(s,r,c))m.push({i,r,c,d})});
+  return m;
+}
+function apply(s,m){
+  const n=clone(s),o=n.pcs[m.i];o.r=m.r;o.c=m.c;setWall(n,m.r,m.c,m.d,o.p);
+  n.last=m;n.turn=3-n.turn;n.passes=0;return n;
+}
+function regions(s){
+  const lab=Array(N*N).fill(-1),regs=[];
+  for(let k=0;k<N*N;k++){if(lab[k]>=0)continue;
+    const q=[k],reg={cells:[],has:[0,0,0]};lab[k]=regs.length;
+    while(q.length){const x=q.pop(),r=x/N|0,c=x%N;reg.cells.push(x);
+      for(let d=0;d<4;d++){if(wall(s,r,c,d))continue;const y=(r+DR[d])*N+c+DC[d];if(lab[y]<0){lab[y]=regs.length;q.push(y)}}}
+    regs.push(reg)}
+  for(const o of s.pcs)regs[lab[o.r*N+o.c]].has[o.p]=1;
+  return {lab,regs};
+}
+function tally(s){
+  const {lab,regs}=regions(s);const sc=[0,0,0],mx=[0,0,0];let sep=true;
+  for(const g of regs){
+    if(g.has[1]&&g.has[2]){sep=false;continue}
+    const p=g.has[1]?1:g.has[2]?2:0;if(p){sc[p]+=g.cells.length;mx[p]=Math.max(mx[p],g.cells.length)}
+  }
+  return {sc,mx,sep,lab,regs};
+}
+function winner(t){
+  if(t.sc[1]!==t.sc[2])return t.sc[1]>t.sc[2]?1:2;
+  if(t.mx[1]!==t.mx[2])return t.mx[1]>t.mx[2]?1:2;
+  return 0;
+}
+
+/* ---------- AI ---------- */
+function heur(s,p){
+  const t=tally(s);
+  if(t.sep){const w=winner(t);return w===p?1e5+t.sc[p]-t.sc[3-p]:w===0?0:-1e5+t.sc[p]-t.sc[3-p]}
+  const q=3-p,dist={1:Array(N*N).fill(99),2:Array(N*N).fill(99)};
+  for(const pl of [1,2]){const Q=[];
+    for(const o of s.pcs)if(o.p===pl){const k=o.r*N+o.c;dist[pl][k]=0;Q.push(k)}
+    for(let h=0;h<Q.length;h++){const x=Q[h],r=x/N|0,c=x%N;
+      for(let d=0;d<4;d++){if(wall(s,r,c,d))continue;const y=(r+DR[d])*N+c+DC[d];
+        if(dist[pl][y]>dist[pl][x]+1){dist[pl][y]=dist[pl][x]+1;Q.push(y)}}}}
+  let v=0;
+  for(const g of t.regs){
+    if(g.has[p]&&!g.has[q]){v+=g.cells.length*2.2;continue}
+    if(g.has[q]&&!g.has[p]){v-=g.cells.length*2.2;continue}
+    if(!g.has[p]&&!g.has[q])continue;
+    for(const k of g.cells){const a=dist[p][k],b=dist[q][k];v+=a<b?1:a>b?-1:0}
+  }
+  return v;
+}
+function aiMove(s,p){
+  const ms=moves(s,p);if(!ms.length)return null;
+  const noise=cfg.lvl===1?6:0.01;
+  const scored=ms.map(m=>{const n=apply(s,m);return {m,n,v:heur(n,p)+Math.random()*noise}}).sort((a,b)=>b.v-a.v);
+  if(cfg.lvl===1||scored[0].v>5e4)return scored[0].m;
+  const K=Math.min(scored.length,40);let best=null,bv=-Infinity;
+  for(let i=0;i<K;i++){const {m,n,v}=scored[i];let worst;
+    if(Math.abs(v)>5e4)worst=v;
+    else{const rs=moves(n,3-p);worst=rs.length?Infinity:heur(n,p);
+      for(const r of rs){const x=heur(apply(n,r),p);if(x<worst)worst=x;if(worst<=bv)break}}
+    worst+=Math.random()*0.01;
+    if(worst>bv){bv=worst;best=m}}
+  return best;
+}
+
+/* ---------- flow ---------- */
+function flow(){
+  const t=tally(st);
+  if(t.sep){finish(t);return}
+  if(st.passes>=2){finish(t,true);return}
+  if(cfg.mode==='net'){
+    if(!room){say('위에서 방을 만들거나 코드로 참가하세요.');draw();return}
+    if(st.turn!==me){say('상대 차례예요. 기다리는 중…');draw();return}
+    if(!moves(st,me).length){st.passes++;
+      if(st.passes<2)st.turn=3-st.turn;
+      seq++;push();say('둘 곳이 없어 넘겼어요.');draw();if(st.passes>=2)finish(t,true);return}
+    phase='pick';say('내 차례: 움직일 말을 누르세요.');draw();return;
+  }
+  if(!moves(st,st.turn).length){
+    st.passes++;
+    if(st.passes>=2){finish(t,true);return}
+    say((st.turn===1?'빨강':'파랑')+'은 둘 곳이 없어 넘깁니다.');st.turn=3-st.turn;draw();setTimeout(flow,700);return;
+  }
+  if(isAI(st.turn)){busy=true;say('컴퓨터가 생각 중…');draw();
+    setTimeout(()=>{const m=aiMove(st,st.turn);hist.push(clone(st));st=apply(st,m);busy=false;draw();flow()},250);}
+  else{phase='pick';say(turnName()+' 차례: 움직일 말을 누르세요.');draw()}
+}
+const turnName=()=>cfg.mode==='ai'?'내':(st.turn===1?'빨강':'파랑');
+function say(t){$('msg').textContent=t}
+function finish(t,stuck){
+  ended=true;draw();const w=winner(t);
+  const tie=t.sc[1]===t.sc[2]&&w;
+  let h=w===0?'무승부':cfg.mode==='net'&&me?(w===me?'승리!':'패배'):cfg.mode==='ai'?(w===cfg.side?'승리!':'패배'):(w===1?'빨강 승리':'파랑 승리');
+  $('oh').textContent=h;
+  $('op').textContent=`빨강 ${t.sc[1]}칸 : 파랑 ${t.sc[2]}칸`+(tie?` · 동점이라 가장 큰 구역(${t.mx[1]} : ${t.mx[2]})으로 판정`:'')+(stuck?' · 더 둘 수 없어 종료':'');
+  say(h+' — '+$('op').textContent);$('over').hidden=false;
+}
+
+/* ---------- input ---------- */
+svg.addEventListener('click',e=>{
+  if(busy||ended||isAI(st.turn))return;
+  if(cfg.mode==='net'&&(!room||st.turn!==me))return;
+  const b=svg.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*712-6,y=(e.clientY-b.top)/b.height*712-6;
+  const r=Math.floor(y/S),c=Math.floor(x/S);
+  if(phase==='wall'){
+    const cx=pend.c*S+50,cy=pend.r*S+50,dx=x-cx,dy=y-cy;
+    const d=Math.abs(dx)>Math.abs(dy)?(dx>0?1:3):(dy>0?2:0);
+    if(Math.abs(dx)<14&&Math.abs(dy)<14)return;
+    if(wall(st,pend.r,pend.c,d)){say('그 변에는 벽을 세울 수 없어요.');return}
+    hist.push(clone(st));st=apply(st,{i:sel,r:pend.r,c:pend.c,d});phase='pick';sel=-1;pend=null;$('cancel').hidden=true;
+    if(cfg.mode==='net'){seq++;push()}
+    draw();flow();return;
+  }
+  if(r<0||c<0||r>=N||c>=N)return;
+  const k=occ(st,r,c,-1);
+  if(k>=0&&st.pcs[k].p===st.turn){
+    const ds=dests(st,k);if(!ds.length){say('이 말은 움직일 수 없어요.');return}
+    sel=k;phase='move';say((st.pcs[k].k==='s'?'사각':'원형')+' 말: 갈 칸을 누르세요.');draw();return;
+  }
+  if(phase==='move'&&dests(st,sel).some(([a,b])=>a===r&&b===c)){
+    pend={r,c};phase='wall';$('cancel').hidden=false;say('벽을 세울 변 쪽을 누르세요.');draw();
+  }
+});
+$('cancel').onclick=()=>{phase='move';pend=null;$('cancel').hidden=true;say('갈 칸을 다시 고르세요.');draw()};
+$('undo').onclick=()=>{
+  if(busy||!hist.length||cfg.mode==='net')return;
+  do{st=hist.pop()}while(hist.length&&isAI(st.turn));
+  if(isAI(st.turn)&&!hist.length){init();return}
+  ended=false;$('over').hidden=true;phase='pick';sel=-1;pend=null;$('cancel').hidden=true;draw();flow();
+};
+$('new').onclick=()=>{if(!busy)init()};
+$('again').onclick=()=>init();
+$('look').onclick=()=>{$('over').hidden=true};
+for(const id of ['mode','lvl','side'])$(id).addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||busy)return;
+  [...$(id).children].forEach(x=>x.classList.toggle('on',x===b));
+  cfg[id]=id==='mode'?b.dataset.v:+b.dataset.v;
+  setMode();
+});
+function setMode(){
+  [...$('mode').children].forEach(x=>x.classList.toggle('on',x.dataset.v===cfg.mode));
+  $('lvl').style.display=$('side').style.display=cfg.mode==='ai'?'':'none';
+  $('net').hidden=cfg.mode!=='net';
+  if(cfg.mode!=='net'){leave()}
+  fresh();draw();flow();
+}
+
+/* ---------- online (two phones) ---------- */
+const ns=(t,code)=>{const el=$('ns');el.textContent=t;if(code){const b=document.createElement('b');b.textContent=' '+code;el.appendChild(b)}};
+let peer=null,conn=null;
+const pid=c=>'wallgo2-kr-'+c;
+function ok(){if(typeof Peer==='undefined'){ns('연결 도구를 못 불러왔어요. 인터넷 연결을 확인하고 새로고침해 주세요.');return false}return true}
+function leave(){try{conn&&conn.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}peer=null;conn=null;room=null;me=0;seq=0}
+function push(){if(conn&&conn.open){try{conn.send({s:JSON.stringify(st),seq})}catch(e){}}}
+function hear(d){
+  if(!d||typeof d.seq!=='number'||typeof d.s!=='string'||d.seq<=seq)return;
+  let n;try{n=JSON.parse(d.s)}catch(e){return}
+  if(!n||!Array.isArray(n.pcs)||n.pcs.length!==8||!Array.isArray(n.H)||!Array.isArray(n.V))return;
+  seq=d.seq;st=n;hist=[];ended=false;$('over').hidden=true;phase='pick';sel=-1;pend=null;$('cancel').hidden=true;
+  $('nr').textContent=name(1);$('nb').textContent=name(2);draw();flow();
+}
+function wire(c,onOpen){
+  c.on('data',hear);
+  c.on('open',onOpen);
+  c.on('close',()=>{if(conn===c)ns(me===1?'상대 연결이 끊겼어요. 같은 코드로 다시 들어오면 이어집니다. 방 코드':'연결이 끊겼어요. 코드로 다시 참가하세요.',me===1?room:'')});
+}
+function mk(tries=0){
+  if(!ok())return;leave();
+  const c=String(1000+Math.floor(Math.random()*9000));
+  ns('방 만드는 중…');
+  peer=new Peer(pid(c));
+  peer.on('open',()=>{room=c;me=1;fresh();seq=1;try{location.hash='r'+c}catch(e){}
+    ns('친구에게 이 코드를 알려 주세요. 나는 빨강(선). 방 코드',c);draw();flow()});
+  peer.on('connection',cn=>{conn=cn;wire(cn,()=>{ns('친구가 들어왔어요. 나는 빨강(선). 방 코드',c);push()})});
+  peer.on('error',e=>{if(e.type==='unavailable-id'&&tries<5){mk(tries+1)}else ns('방을 만들지 못했어요 ('+(e.type||'오류')+'). 잠시 뒤 다시 해 주세요.')});
+}
+$('mk').onclick=()=>mk();
+function join(c){
+  if(!/^\d{4}$/.test(c)){ns('방 코드 4자리를 입력해 주세요.');return}
+  if(!ok())return;leave();ns('방 찾는 중…');
+  peer=new Peer();
+  peer.on('open',()=>{const cn=peer.connect(pid(c),{reliable:true});conn=cn;
+    wire(cn,()=>{room=c;me=2;seq=0;fresh();try{location.hash='r'+c}catch(e){}
+      ns('참가 완료. 나는 파랑(후). 방 코드',c);$('nr').textContent=name(1);$('nb').textContent=name(2);draw();flow()})});
+  peer.on('error',e=>ns(e.type==='peer-unavailable'?'그런 방이 없어요. 코드를 확인하거나 친구가 방을 열어 두었는지 확인하세요.':'연결하지 못했어요 ('+(e.type||'오류')+'). 같은 와이파이에서 다시 해 보세요.'));
+}
+$('join').onclick=()=>join($('code').value.trim());
+$('code').addEventListener('keydown',e=>{if(e.key==='Enter')join($('code').value.trim())});
+{const m=/^#r(\d{4})$/.exec(location.hash||'');if(m){cfg.mode='net';setMode();$('code').value=m[1];window.addEventListener('load',()=>join(m[1]))}}
+
+/* ---------- draw ---------- */
+function draw(){
+  const t=tally(st);let h='';
+  $('sr').textContent=t.sc[1];$('sb').textContent=t.sc[2];
+  $('pr').classList.toggle('now',!ended&&st.turn===1);$('pb').classList.toggle('now',!ended&&st.turn===2);
+  $('undo').disabled=!hist.length||busy||cfg.mode==='net';
+  h+=`<rect x="-6" y="-6" width="712" height="712" rx="10" fill="#e2b46a"/>`;
+  for(let k=0;k<N*N;k++){const g=t.regs[t.lab[k]];const r=k/N|0,c=k%N;
+    const own=g.has[1]&&!g.has[2]?1:g.has[2]&&!g.has[1]?2:0;
+    if(own)h+=`<rect x="${c*S}" y="${r*S}" width="${S}" height="${S}" fill="${COL[own]}" opacity=".16"/>`;}
+  for(let i=0;i<=N;i++)h+=`<line x1="${i*S}" y1="0" x2="${i*S}" y2="700" stroke="#7a5424" stroke-width="2"/><line x1="0" y1="${i*S}" x2="700" y2="${i*S}" stroke="#7a5424" stroke-width="2"/>`;
+  if(st.last){h+=`<rect x="${st.last.c*S+4}" y="${st.last.r*S+4}" width="92" height="92" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="8 6" opacity=".8"/>`}
+  if(phase==='move'&&sel>=0)for(const [r,c] of dests(st,sel))h+=`<circle cx="${c*S+50}" cy="${r*S+50}" r="16" fill="#3a2012" opacity=".35"/>`;
+  const wl=(x,y,w,hh,p,op=1)=>`<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="5" fill="${COL[p]||'#3a2012'}" stroke="#2a160c" stroke-width="2" opacity="${op}"/>`;
+  for(let r=0;r<N-1;r++)for(let c=0;c<N;c++)if(st.H[r][c])h+=wl(c*S-4,(r+1)*S-7,S+8,14,st.H[r][c]);
+  for(let r=0;r<N;r++)for(let c=0;c<N-1;c++)if(st.V[r][c])h+=wl((c+1)*S-7,r*S-4,14,S+8,st.V[r][c]);
+  if(phase==='wall'){const {r,c}=pend;
+    for(const d of freeWalls(st,r,c)){
+      const x=d===1?(c+1)*S-7:d===3?c*S-7:c*S-4,y=d===2?(r+1)*S-7:d===0?r*S-7:r*S-4;
+      h+=wl(x,y,d%2?14:S+8,d%2?S+8:14,st.turn,.45);
+    }}
+  st.pcs.forEach((o,i)=>{
+    let r=o.r,c=o.c;if(phase==='wall'&&i===sel){r=pend.r;c=pend.c}
+    const cx=c*S+50,cy=r*S+50,f=COL[o.p],on=i===sel&&phase!=='pick';
+    const ring=on?`stroke="#fff" stroke-width="6"`:`stroke="#1c0f08" stroke-width="3"`;
+    h+=o.k==='s'?`<rect x="${cx-29}" y="${cy-29}" width="58" height="58" rx="9" fill="${f}" ${ring}/><rect x="${cx-11}" y="${cy-11}" width="22" height="22" rx="3" fill="#fff" opacity=".85"/>`
+      :`<circle cx="${cx}" cy="${cy}" r="31" fill="${f}" ${ring}/><circle cx="${cx}" cy="${cy}" r="12" fill="#fff" opacity=".85"/>`;
+  });
+  if(phase==='wall'&&(pend.r!==st.pcs[sel].r||pend.c!==st.pcs[sel].c)){const o=st.pcs[sel];
+    h+=`<circle cx="${o.c*S+50}" cy="${o.r*S+50}" r="14" fill="none" stroke="#3a2012" stroke-width="3" stroke-dasharray="5 4" opacity=".6"/>`}
+  svg.innerHTML=h;
+}
+if(cfg.mode!=='net')init();
+}
+</script>
+</body>
+</html>
