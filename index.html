@@ -111,6 +111,7 @@ details li{margin-bottom:6px}
 <li>벽이나 다른 말은 넘을 수 없다. 갈 곳이 없으면 제자리에 있는다.</li>
 <li>옮긴 말이 선 칸의 네 변 중 하나에 <b>반드시 벽</b>을 세운다. 판 바깥 변과 이미 벽이 있는 변은 안 된다.</li>
 <li>모든 빨강 말과 파랑 말이 벽으로 완전히 갈라지면 끝. 자기 말만 있는 구역의 칸 수 합이 큰 쪽이 이긴다. 말이 없는 구역은 아무의 것도 아니다.</li>
+<li>판 위에서 진하게 칠해진 칸은 확정된 내 땅, 검게 칠해진 칸은 말이 없어 아무도 못 갖는 죽은 땅이다.</li>
 <li>동점이면 가장 큰 한 구역이 넓은 쪽이 이기고, 그래도 같으면 무승부.</li>
 <li>둘 다 둘 수 있는 수가 없으면 그 상태로 계산한다(섞인 구역은 무효).</li>
 </ol>
@@ -404,8 +405,9 @@ function draw(){
   $('undo').disabled=!hist.length||busy||cfg.mode==='net';
   h+=`<rect x="-6" y="-6" width="712" height="712" rx="10" fill="#e2b46a"/>`;
   for(let k=0;k<N*N;k++){const g=t.regs[t.lab[k]];const r=k/N|0,c=k%N;
-    const own=g.has[1]&&!g.has[2]?1:g.has[2]&&!g.has[1]?2:0;
-    if(own)h+=`<rect x="${c*S}" y="${r*S}" width="${S}" height="${S}" fill="${COL[own]}" opacity=".16"/>`;}
+    const own=g.has[1]&&!g.has[2]?1:g.has[2]&&!g.has[1]?2:0,dead=!g.has[1]&&!g.has[2];
+    if(own)h+=`<rect x="${c*S}" y="${r*S}" width="${S}" height="${S}" fill="${COL[own]}" opacity=".42"/>`;
+    else if(dead)h+=`<rect x="${c*S}" y="${r*S}" width="${S}" height="${S}" fill="#111" opacity=".88"/>`;}
   for(let i=0;i<=N;i++)h+=`<line x1="${i*S}" y1="0" x2="${i*S}" y2="700" stroke="#7a5424" stroke-width="2"/><line x1="0" y1="${i*S}" x2="700" y2="${i*S}" stroke="#7a5424" stroke-width="2"/>`;
   if(st.last){h+=`<rect x="${st.last.c*S+4}" y="${st.last.r*S+4}" width="92" height="92" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="8 6" opacity=".8"/>`}
   if(phase==='place')for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(occ(st,r,c,-1)<0)h+=`<circle cx="${c*S+50}" cy="${r*S+50}" r="9" fill="#3a2012" opacity=".25"/>`;
