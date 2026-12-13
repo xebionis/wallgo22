@@ -107,7 +107,7 @@ details li{margin-bottom:6px}
 <ol>
 <li>7×7 판, 각자 말 4개(사각 2, 원형 2). 말 2개씩(사각 1, 원형 1)은 처음부터 판에 있고, 나머지 2개씩을 빨강→파랑→파랑→빨강 순서로 빈 칸에 하나씩 놓는다. 그다음 빨강부터 둔다.</li>
 <li><b>사각 말</b>: 상하좌우 한 방향으로 1칸 또는 2칸 직진.</li>
-<li><b>원형 말</b>: 1칸 간 뒤 90° 꺾어 1칸 (L자, 대각선 칸에 도착).</li>
+<li><b>원형 말</b>: 상하좌우로 1칸. 원하면 거기서 90° 꺾어 1칸 더 갈 수 있다 (L자).</li>
 <li>벽이나 다른 말은 넘을 수 없다. 갈 곳이 없으면 제자리에 있는다.</li>
 <li>옮긴 말이 선 칸의 네 변 중 하나에 <b>반드시 벽</b>을 세운다. 판 바깥 변과 이미 벽이 있는 변은 안 된다.</li>
 <li>모든 빨강 말과 파랑 말이 벽으로 완전히 갈라지면 끝. 자기 말만 있는 구역의 칸 수 합이 큰 쪽이 이긴다. 말이 없는 구역은 아무의 것도 아니다.</li>
@@ -164,7 +164,7 @@ function dests(s,i){
   for(let d=0;d<4;d++){
     const a=step(s,o.r,o.c,d,i);if(!a)continue;
     if(o.k==='s'){add(...a);const b=step(s,a[0],a[1],d,i);if(b)add(...b)}
-    else for(const e of [(d+1)%4,(d+3)%4]){const b=step(s,a[0],a[1],e,i);if(b)add(...b)}
+    else{add(...a);for(const e of [(d+1)%4,(d+3)%4]){const b=step(s,a[0],a[1],e,i);if(b)add(...b)}}
   }
   if(!out.length)add(o.r,o.c);
   return out.filter(([r,c])=>freeWalls(s,r,c).length);
